@@ -97,7 +97,7 @@ function aprop_get_testy_product_definitions() {
             'badge_style'       => 'gray',
             'description'       => 'Dve databázy otázok a spoločný prístup. Pre tých, ktorí sa pripravujú na obe teoretické skúšky.',
             'stats'             => array(
-                array( 'value' => '647 otázok', 'label' => '' ),
+                array( 'value' => '496 otázok', 'label' => '' ),
                 array( 'value' => '3 mesiace', 'label' => '' ),
             ),
             'features_title'    => '',
