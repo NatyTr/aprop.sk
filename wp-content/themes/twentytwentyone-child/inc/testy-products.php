@@ -109,7 +109,7 @@ function aprop_get_testy_product_definitions() {
         ),
         'testy-komplet' => array(
             'name'              => 'Kompletná príprava.',
-            'price'             => '99',
+            'price'             => '69',
             'menu_order'        => 50,
             'layout'            => 'complete',
             'badge'             => 'VŠETKY PRÍPRAVY',
