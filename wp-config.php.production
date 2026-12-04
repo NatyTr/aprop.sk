@@ -92,6 +92,8 @@ define( 'WP_DEBUG_DISPLAY', false );
 
 define( 'WP_ENVIRONMENT_TYPE', 'production' );
 define( 'DISABLE_WP_CRON', true );
+define( 'APROP_ECOMAIL_API_KEY', 'a856cf15f941406cd5244fb651f620566bcb3a4b7d43c665e8685485f6980e55' );
+define( 'APROP_ECOMAIL_LIST_ID', 5 );
 define( 'DUPLICATOR_AUTH_KEY', '7q:Qo<+vt)5:)Ci~^),I<]7c#GUThF6vDhS>`}X<l3KX$.4#c@zuR+H{[*OqJnU;' );
 /* That's all, stop editing! Happy publishing. */
 
