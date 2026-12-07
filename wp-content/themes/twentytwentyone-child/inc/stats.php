@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin prehľad: predaj, newsletter, formuláre za posledných 7 dní.
+ * Admin prehľad: predaj, newsletter, formuláre za posledných 10 dní.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 function aprop_stats_since() {
 	$start = new DateTime( 'now', wp_timezone() );
 	$start->setTime( 0, 0, 0 );
-	$start->modify( '-6 days' );
+	$start->modify( '-9 days' );
 	return $start->format( 'Y-m-d H:i:s' );
 }
 
@@ -542,7 +542,7 @@ add_action( 'wp_dashboard_setup', function () {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
-	wp_add_dashboard_widget( 'aprop_stats_widget', 'Štatistiky za 7 dní', 'aprop_stats_render_widget' );
+	wp_add_dashboard_widget( 'aprop_stats_widget', 'Štatistiky za 10 dní', 'aprop_stats_render_widget' );
 } );
 
 add_action( 'admin_post_aprop_ecomail_recheck', function () {
@@ -804,7 +804,7 @@ function aprop_stats_render_page() {
 	?>
 	<div class="wrap aprop-stats">
 		<h1>Štatistiky</h1>
-		<p class="aprop-stats-lead">Posledných 7 dní, od <?php echo esc_html( wp_date( 'j. n. Y', strtotime( aprop_stats_since() ) ) ); ?>.</p>
+		<p class="aprop-stats-lead">Posledných 10 dní, od <?php echo esc_html( wp_date( 'j. n. Y', strtotime( aprop_stats_since() ) ) ); ?>.</p>
 
 		<div class="aprop-stats-status<?php echo $health['ok'] ? '' : ' is-bad'; ?>">
 			<p>
@@ -824,7 +824,7 @@ function aprop_stats_render_page() {
 			<div class="aprop-stats-card">
 				<h2>Objednávky</h2>
 				<div class="aprop-stats-value"><?php echo (int) $orders['count']; ?></div>
-				<p>za 7 dní</p>
+				<p>za 10 dní</p>
 			</div>
 			<div class="aprop-stats-card<?php echo $newsletter['error'] ? ' is-bad' : ''; ?>">
 				<h2>Newsletter</h2>
