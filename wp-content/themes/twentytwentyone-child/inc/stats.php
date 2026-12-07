@@ -16,7 +16,6 @@ function aprop_stats_since() {
 
 function aprop_stats_excluded_emails() {
 	return array(
-		'info@aprop.sk',
 		'n.truchlikova@gmail.com',
 	);
 }
@@ -204,7 +203,7 @@ function aprop_stats_form_label_from_subject( $subject ) {
 }
 
 function aprop_stats_email_from_text( $text ) {
-	$shop = aprop_stats_excluded_emails();
+	$shop = array_merge( array( 'info@aprop.sk' ), aprop_stats_excluded_emails() );
 	$admin = strtolower( (string) get_option( 'admin_email' ) );
 	if ( $admin !== '' && ! in_array( $admin, $shop, true ) ) {
 		$shop[] = $admin;
