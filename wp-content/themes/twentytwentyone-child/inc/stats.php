@@ -81,7 +81,8 @@ function aprop_stats_log( $row ) {
 }
 
 function aprop_stats_log_newsletter( $args ) {
-	if ( ! isset( $args['status'] ) || $args['status'] !== 'ok' ) {
+	$status = isset( $args['status'] ) ? $args['status'] : '';
+	if ( $status !== 'ok' && $status !== 'error' ) {
 		return;
 	}
 
@@ -132,6 +133,40 @@ function aprop_stats_import_checkout_notes() {
 				'status'     => 'ok',
 				'source'     => 'checkout',
 				'email'      => $email,
+				'ref'        => 'order-' . (int) $note->comment_post_ID,
+				'created_at' => $note->comment_date,
+			)
+		);
+	}
+}
+
+function aprop_stats_import_failed_checkout_notes() {
+	global $wpdb;
+
+	$notes = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT comment_post_ID, comment_date, comment_content
+			FROM {$wpdb->comments}
+			WHERE comment_type = 'order_note'
+			AND comment_content LIKE %s
+			ORDER BY comment_ID DESC",
+			$wpdb->esc_like( 'Ecomail:' ) . '%' . $wpdb->esc_like( 'zlyhalo' ) . '%'
+		)
+	);
+
+	foreach ( $notes as $note ) {
+		$email = '';
+		$order = function_exists( 'wc_get_order' ) ? wc_get_order( $note->comment_post_ID ) : null;
+		if ( $order ) {
+			$email = $order->get_billing_email();
+		}
+
+		aprop_stats_log_newsletter(
+			array(
+				'status'     => 'error',
+				'source'     => 'checkout',
+				'email'      => $email,
+				'detail'     => wp_strip_all_tags( $note->comment_content ),
 				'ref'        => 'order-' . (int) $note->comment_post_ID,
 				'created_at' => $note->comment_date,
 			)
@@ -400,6 +435,21 @@ function aprop_stats_newsletter() {
 		'error' => $error,
 		'rows'  => $rows,
 	);
+}
+
+function aprop_stats_failed_newsletters() {
+	global $wpdb;
+
+	aprop_stats_import_failed_checkout_notes();
+
+	$rows = $wpdb->get_results(
+		"SELECT created_at, label, email, detail
+		FROM {$wpdb->prefix}aprop_stats_log
+		WHERE event_type = 'newsletter' AND status = 'error'
+		ORDER BY created_at DESC"
+	);
+
+	return is_array( $rows ) ? $rows : array();
 }
 
 function aprop_stats_ecomail_health() {
@@ -731,6 +781,7 @@ function aprop_stats_render_page() {
 	$orders     = aprop_stats_orders();
 	$forms      = aprop_stats_forms();
 	$newsletter = aprop_stats_newsletter();
+	$failed_newsletters = aprop_stats_failed_newsletters();
 	$health     = aprop_stats_ecomail_health();
 
 	$form_ok    = array();
@@ -807,7 +858,6 @@ function aprop_stats_render_page() {
 	?>
 	<div class="wrap aprop-stats">
 		<h1>Štatistiky</h1>
-		<p class="aprop-stats-lead">Posledných 10 dní, od <?php echo esc_html( wp_date( 'j. n. Y', strtotime( aprop_stats_since() ) ) ); ?>.</p>
 
 		<div class="aprop-stats-status<?php echo $health['ok'] ? '' : ' is-bad'; ?>">
 			<p>
@@ -822,6 +872,8 @@ function aprop_stats_render_page() {
 				<button class="button">Skontrolovať znova</button>
 			</form>
 		</div>
+
+		<p class="aprop-stats-lead">Posledných 10 dní, od <?php echo esc_html( wp_date( 'j. n. Y', strtotime( aprop_stats_since() ) ) ); ?>.</p>
 
 		<div class="aprop-stats-cards">
 			<div class="aprop-stats-card">
@@ -929,6 +981,25 @@ function aprop_stats_render_page() {
 				<?php endforeach; ?>
 				</tbody>
 			</table>
+		<?php endif; ?>
+
+		<h2 class="aprop-stats-section">Newsletter, ktoré neprešli</h2>
+		<?php if ( $failed_newsletters ) : ?>
+			<table class="widefat striped">
+				<thead><tr><th>Dátum</th><th>Odkiaľ</th><th>E-mail</th><th>Dôvod</th></tr></thead>
+				<tbody>
+				<?php foreach ( $failed_newsletters as $row ) : ?>
+					<tr>
+						<td><?php echo esc_html( aprop_stats_format_time( $row->created_at ) ); ?></td>
+						<td><?php echo esc_html( $row->label ); ?></td>
+						<td><?php echo esc_html( $row->email ); ?></td>
+						<td><?php echo esc_html( $row->detail ); ?></td>
+					</tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php else : ?>
+			<p>Žiadne neúspešné prihlásenia.</p>
 		<?php endif; ?>
 	</div>
 	<?php
