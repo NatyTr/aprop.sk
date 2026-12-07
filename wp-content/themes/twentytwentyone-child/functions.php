@@ -32,6 +32,7 @@ require_once get_stylesheet_directory() . '/inc/testy-products.php';
 require_once get_stylesheet_directory() . '/inc/testy-acf-field-groups.php';
 require_once get_stylesheet_directory() . '/inc/product-card-migration.php';
 require_once get_stylesheet_directory() . '/inc/fix-ithelps-urls.php';
+require_once get_stylesheet_directory() . '/inc/stats.php';
 require_once get_stylesheet_directory() . '/inc/ecomail.php';
 
 

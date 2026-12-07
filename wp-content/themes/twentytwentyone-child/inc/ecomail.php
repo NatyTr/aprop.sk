@@ -69,6 +69,16 @@ function aprop_checkout_subscribe_ecomail( $order_id, $posted_data, $order ) {
 		)
 	);
 
+	aprop_stats_log_newsletter(
+		array(
+			'status' => is_wp_error( $result ) ? 'error' : 'ok',
+			'source' => 'checkout',
+			'email'  => $email,
+			'detail' => is_wp_error( $result ) ? $result->get_error_message() : '',
+			'ref'    => 'order-' . $order->get_id(),
+		)
+	);
+
 	if ( is_wp_error( $result ) ) {
 		$order->add_order_note( 'Ecomail: prihlásenie na newsletter zlyhalo. ' . $result->get_error_message() );
 		return;
@@ -175,6 +185,15 @@ function aprop_footer_newsletter_handle() {
 		array(
 			'country' => 'SK',
 			'source'  => 'footer',
+		)
+	);
+
+	aprop_stats_log_newsletter(
+		array(
+			'status' => is_wp_error( $result ) ? 'error' : 'ok',
+			'source' => 'footer',
+			'email'  => $email,
+			'detail' => is_wp_error( $result ) ? $result->get_error_message() : '',
 		)
 	);
 
