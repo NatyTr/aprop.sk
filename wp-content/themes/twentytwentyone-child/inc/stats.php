@@ -250,46 +250,47 @@ function aprop_stats_money( $amount ) {
 	return esc_html( number_format( (float) $amount, 2, ',', ' ' ) . ' €' );
 }
 
-function aprop_stats_orders() {
-	global $wpdb;
-
-	$empty = array(
-		'count'     => 0,
-		'recent'    => array(),
-		'available' => false,
-	);
-
-	$table = $wpdb->prefix . 'wc_order_stats';
-	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
-	if ( ! $found ) {
-		return $empty;
+function aprop_stats_shop_orders( $since = '' ) {
+	if ( ! function_exists( 'wc_get_orders' ) ) {
+		return array();
 	}
 
-	$since = aprop_stats_since();
-	$empty['available'] = true;
-	$empty['count']    = (int) $wpdb->get_var(
-		$wpdb->prepare(
-			"SELECT COUNT(*)
-			FROM {$table}
-			WHERE date_created >= %s AND parent_id = 0
-			AND status IN ('wc-pending','wc-processing','wc-completed','wc-on-hold')",
-			$since
-		)
+	$args = array(
+		'limit'    => -1,
+		'type'     => 'shop_order',
+		'status'   => array( 'pending', 'processing', 'on-hold', 'completed' ),
+		'orderby'  => 'date',
+		'order'    => 'DESC',
+		'return'   => 'objects',
 	);
 
-	$empty['recent'] = $wpdb->get_results(
-		$wpdb->prepare(
-			"SELECT order_id, date_created, total_sales
-			FROM {$table}
-			WHERE date_created >= %s AND parent_id = 0
-			AND status IN ('wc-pending','wc-processing','wc-completed','wc-on-hold')
-			ORDER BY date_created DESC
-			LIMIT 8",
-			$since
-		)
-	);
+	if ( $since !== '' ) {
+		$start = new DateTime( $since, wp_timezone() );
+		$args['date_created'] = $start->getTimestamp() . '...' . time();
+	}
 
-	return $empty;
+	$orders = wc_get_orders( $args );
+	return is_array( $orders ) ? $orders : array();
+}
+
+function aprop_stats_orders() {
+	$shop_orders = aprop_stats_shop_orders( aprop_stats_since() );
+	$recent      = array();
+
+	foreach ( array_slice( $shop_orders, 0, 8 ) as $order ) {
+		$created = $order->get_date_created();
+		$row = new stdClass();
+		$row->order_id     = $order->get_id();
+		$row->date_created = $created ? $created->date( 'Y-m-d H:i:s' ) : '';
+		$row->total_sales  = $order->get_total();
+		$recent[] = $row;
+	}
+
+	return array(
+		'count'  => count( $shop_orders ),
+		'recent' => $recent,
+		'all'    => $shop_orders,
+	);
 }
 
 function aprop_stats_day_label( $date ) {
@@ -311,9 +312,7 @@ function aprop_stats_day_label( $date ) {
 	return mb_strtoupper( mb_substr( $label, 0, 1 ) ) . mb_substr( $label, 1 );
 }
 
-function aprop_stats_daily( $forms, $newsletter_rows ) {
-	global $wpdb;
-
+function aprop_stats_daily( $forms, $newsletter_rows, $shop_orders = array() ) {
 	$tz    = wp_timezone();
 	$start = new DateTime( aprop_stats_since(), $tz );
 	$end   = new DateTime( 'now', $tz );
@@ -331,23 +330,14 @@ function aprop_stats_daily( $forms, $newsletter_rows ) {
 		);
 	}
 
-	$table = $wpdb->prefix . 'wc_order_stats';
-	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
-	if ( $found ) {
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT DATE(date_created) AS day, COUNT(*) AS cnt
-				FROM {$table}
-				WHERE date_created >= %s AND parent_id = 0
-				AND status IN ('wc-pending','wc-processing','wc-completed','wc-on-hold')
-				GROUP BY DATE(date_created)",
-				aprop_stats_since()
-			)
-		);
-		foreach ( $rows as $row ) {
-			if ( isset( $days[ $row->day ] ) ) {
-				$days[ $row->day ]['orders'] = (int) $row->cnt;
-			}
+	foreach ( $shop_orders as $order ) {
+		$created = $order->get_date_created();
+		if ( ! $created ) {
+			continue;
+		}
+		$key = wp_date( 'Y-m-d', $created->getTimestamp() );
+		if ( isset( $days[ $key ] ) ) {
+			$days[ $key ]['orders']++;
 		}
 	}
 
@@ -623,19 +613,25 @@ function aprop_stats_latest_time( $candidates ) {
 }
 
 function aprop_stats_latest_order_time() {
-	global $wpdb;
-
-	$table = $wpdb->prefix . 'wc_order_stats';
-	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
-	if ( ! $found ) {
+	if ( ! function_exists( 'wc_get_orders' ) ) {
 		return '';
 	}
 
-	return (string) $wpdb->get_var(
-		"SELECT date_created FROM {$table}
-		WHERE parent_id = 0 AND status IN ('wc-pending','wc-processing','wc-completed','wc-on-hold')
-		ORDER BY date_created DESC LIMIT 1"
+	$orders = wc_get_orders(
+		array(
+			'limit'   => 1,
+			'type'    => 'shop_order',
+			'status'  => array( 'pending', 'processing', 'on-hold', 'completed' ),
+			'orderby' => 'date',
+			'order'   => 'DESC',
+		)
 	);
+
+	if ( empty( $orders ) || ! $orders[0]->get_date_created() ) {
+		return '';
+	}
+
+	return $orders[0]->get_date_created()->date( 'Y-m-d H:i:s' );
 }
 
 function aprop_stats_latest_form_time() {
@@ -859,7 +855,7 @@ function aprop_stats_render_page() {
 				</tr>
 			</thead>
 			<tbody>
-			<?php foreach ( aprop_stats_daily( $forms, $newsletter['rows'] ) as $day ) : ?>
+			<?php foreach ( aprop_stats_daily( $forms, $newsletter['rows'], $orders['all'] ) as $day ) : ?>
 				<?php $quiet_day = ! $day['orders'] && ! $day['newsletter'] && ! $day['forms']; ?>
 				<tr class="<?php echo trim( ( $day['today'] ? 'is-today ' : '' ) . ( $quiet_day ? 'is-quiet' : '' ) ); ?>">
 					<td class="day"><?php echo esc_html( $day['label'] ); ?></td>
