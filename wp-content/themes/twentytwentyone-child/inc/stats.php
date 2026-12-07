@@ -81,6 +81,10 @@ function aprop_stats_log( $row ) {
 }
 
 function aprop_stats_log_newsletter( $args ) {
+	if ( ! isset( $args['status'] ) || $args['status'] !== 'ok' ) {
+		return;
+	}
+
 	$source = isset( $args['source'] ) ? $args['source'] : 'web';
 	aprop_stats_log(
 		array(
@@ -119,13 +123,15 @@ function aprop_stats_import_checkout_notes() {
 			$email = $order->get_billing_email();
 		}
 
-		$failed = false !== strpos( $note->comment_content, 'zlyhalo' );
+		if ( false !== strpos( $note->comment_content, 'zlyhalo' ) ) {
+			continue;
+		}
+
 		aprop_stats_log_newsletter(
 			array(
-				'status'     => $failed ? 'error' : 'ok',
+				'status'     => 'ok',
 				'source'     => 'checkout',
 				'email'      => $email,
-				'detail'     => $failed ? wp_strip_all_tags( $note->comment_content ) : '',
 				'ref'        => 'order-' . (int) $note->comment_post_ID,
 				'created_at' => $note->comment_date,
 			)
@@ -373,7 +379,7 @@ function aprop_stats_newsletter() {
 		$wpdb->prepare(
 			"SELECT created_at, status, label, email, detail
 			FROM {$wpdb->prefix}aprop_stats_log
-			WHERE event_type = 'newsletter' AND created_at >= %s
+			WHERE event_type = 'newsletter' AND status = 'ok' AND created_at >= %s
 			ORDER BY created_at DESC",
 			aprop_stats_since()
 		)
@@ -662,7 +668,7 @@ function aprop_stats_latest_newsletter_time() {
 	global $wpdb;
 
 	$times = array();
-	$logged = $wpdb->get_var( "SELECT created_at FROM {$wpdb->prefix}aprop_stats_log WHERE event_type = 'newsletter' ORDER BY created_at DESC LIMIT 1" );
+	$logged = $wpdb->get_var( "SELECT created_at FROM {$wpdb->prefix}aprop_stats_log WHERE event_type = 'newsletter' AND status = 'ok' ORDER BY created_at DESC LIMIT 1" );
 	if ( $logged ) {
 		$times[] = $logged;
 	}
@@ -670,9 +676,10 @@ function aprop_stats_latest_newsletter_time() {
 	$note = $wpdb->get_var(
 		$wpdb->prepare(
 			"SELECT comment_date FROM {$wpdb->comments}
-			WHERE comment_type = 'order_note' AND comment_content LIKE %s
+			WHERE comment_type = 'order_note' AND comment_content LIKE %s AND comment_content NOT LIKE %s
 			ORDER BY comment_date DESC LIMIT 1",
-			$wpdb->esc_like( 'Ecomail:' ) . '%'
+			$wpdb->esc_like( 'Ecomail:' ) . '%',
+			'%' . $wpdb->esc_like( 'zlyhalo' ) . '%'
 		)
 	);
 	if ( $note ) {
