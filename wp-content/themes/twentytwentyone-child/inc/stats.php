@@ -14,6 +14,17 @@ function aprop_stats_since() {
 	return $start->format( 'Y-m-d H:i:s' );
 }
 
+function aprop_stats_excluded_emails() {
+	return array(
+		'info@aprop.sk',
+		'n.truchlikova@gmail.com',
+	);
+}
+
+function aprop_stats_is_excluded_email( $email ) {
+	return in_array( strtolower( trim( (string) $email ) ), aprop_stats_excluded_emails(), true );
+}
+
 function aprop_stats_install() {
 	if ( get_option( 'aprop_stats_db_version' ) === '1' ) {
 		return;
@@ -193,7 +204,11 @@ function aprop_stats_form_label_from_subject( $subject ) {
 }
 
 function aprop_stats_email_from_text( $text ) {
-	$shop = array( 'info@aprop.sk', strtolower( (string) get_option( 'admin_email' ) ) );
+	$shop = aprop_stats_excluded_emails();
+	$admin = strtolower( (string) get_option( 'admin_email' ) );
+	if ( $admin !== '' && ! in_array( $admin, $shop, true ) ) {
+		$shop[] = $admin;
+	}
 	if ( ! preg_match_all( '/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', (string) $text, $found ) ) {
 		return '';
 	}
@@ -281,7 +296,16 @@ function aprop_stats_forms() {
 		}
 	);
 
-	return array_values( $items );
+	$items = array_values(
+		array_filter(
+			$items,
+			function ( $item ) {
+				return ! aprop_stats_is_excluded_email( $item['email'] );
+			}
+		)
+	);
+
+	return $items;
 }
 
 function aprop_stats_money( $amount ) {
@@ -422,7 +446,12 @@ function aprop_stats_newsletter() {
 
 	$ok = 0;
 	$error = 0;
+	$visible = array();
 	foreach ( $rows as $row ) {
+		if ( aprop_stats_is_excluded_email( $row->email ) ) {
+			continue;
+		}
+		$visible[] = $row;
 		if ( $row->status === 'ok' ) {
 			$ok++;
 		} else {
@@ -433,7 +462,7 @@ function aprop_stats_newsletter() {
 	return array(
 		'ok'    => $ok,
 		'error' => $error,
-		'rows'  => $rows,
+		'rows'  => $visible,
 	);
 }
 
@@ -449,7 +478,18 @@ function aprop_stats_failed_newsletters() {
 		ORDER BY created_at DESC"
 	);
 
-	return is_array( $rows ) ? $rows : array();
+	if ( ! is_array( $rows ) ) {
+		return array();
+	}
+
+	return array_values(
+		array_filter(
+			$rows,
+			function ( $row ) {
+				return ! aprop_stats_is_excluded_email( $row->email );
+			}
+		)
+	);
 }
 
 function aprop_stats_ecomail_health() {
@@ -697,18 +737,26 @@ function aprop_stats_latest_form_time() {
 	$table = $wpdb->prefix . 'wpml_mails';
 	$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) );
 	if ( $found ) {
-		$rows = $wpdb->get_results( "SELECT timestamp, subject FROM {$table} ORDER BY timestamp DESC" );
+		$rows = $wpdb->get_results( "SELECT timestamp, subject, message FROM {$table} ORDER BY timestamp DESC" );
 		foreach ( $rows as $row ) {
-			if ( aprop_stats_form_label_from_subject( $row->subject ) !== '' ) {
-				$times[] = $row->timestamp;
-				break;
+			if ( aprop_stats_form_label_from_subject( $row->subject ) === '' ) {
+				continue;
 			}
+			if ( aprop_stats_is_excluded_email( aprop_stats_email_from_text( $row->message ) ) ) {
+				continue;
+			}
+			$times[] = $row->timestamp;
+			break;
 		}
 	}
 
-	$logged = $wpdb->get_var( "SELECT created_at FROM {$wpdb->prefix}aprop_stats_log WHERE event_type = 'form' ORDER BY created_at DESC LIMIT 1" );
-	if ( $logged ) {
-		$times[] = $logged;
+	$logged_rows = $wpdb->get_results( "SELECT created_at, email FROM {$wpdb->prefix}aprop_stats_log WHERE event_type = 'form' ORDER BY created_at DESC LIMIT 30" );
+	foreach ( $logged_rows as $row ) {
+		if ( aprop_stats_is_excluded_email( $row->email ) ) {
+			continue;
+		}
+		$times[] = $row->created_at;
+		break;
 	}
 
 	return aprop_stats_latest_time( $times );
@@ -718,22 +766,32 @@ function aprop_stats_latest_newsletter_time() {
 	global $wpdb;
 
 	$times = array();
-	$logged = $wpdb->get_var( "SELECT created_at FROM {$wpdb->prefix}aprop_stats_log WHERE event_type = 'newsletter' AND status = 'ok' ORDER BY created_at DESC LIMIT 1" );
-	if ( $logged ) {
-		$times[] = $logged;
+	$logged_rows = $wpdb->get_results( "SELECT created_at, email FROM {$wpdb->prefix}aprop_stats_log WHERE event_type = 'newsletter' AND status = 'ok' ORDER BY created_at DESC LIMIT 30" );
+	foreach ( $logged_rows as $row ) {
+		if ( aprop_stats_is_excluded_email( $row->email ) ) {
+			continue;
+		}
+		$times[] = $row->created_at;
+		break;
 	}
 
-	$note = $wpdb->get_var(
+	$notes = $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT comment_date FROM {$wpdb->comments}
+			"SELECT comment_post_ID, comment_date FROM {$wpdb->comments}
 			WHERE comment_type = 'order_note' AND comment_content LIKE %s AND comment_content NOT LIKE %s
-			ORDER BY comment_date DESC LIMIT 1",
+			ORDER BY comment_date DESC LIMIT 30",
 			$wpdb->esc_like( 'Ecomail:' ) . '%',
 			'%' . $wpdb->esc_like( 'zlyhalo' ) . '%'
 		)
 	);
-	if ( $note ) {
-		$times[] = $note;
+	foreach ( $notes as $note ) {
+		$order = function_exists( 'wc_get_order' ) ? wc_get_order( $note->comment_post_ID ) : null;
+		$email = $order ? $order->get_billing_email() : '';
+		if ( aprop_stats_is_excluded_email( $email ) ) {
+			continue;
+		}
+		$times[] = $note->comment_date;
+		break;
 	}
 
 	return aprop_stats_latest_time( $times );
